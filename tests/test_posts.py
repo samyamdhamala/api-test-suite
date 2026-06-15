@@ -4,6 +4,7 @@ import pytest
 # ── GET /posts ────────────────────────────────────────────────────────────────
 
 class TestGetAllPosts:
+    @pytest.mark.smoke
     def test_status_code(self, api_session, base_url):
         response = api_session.get(f"{base_url}/posts")
         assert response.status_code == 200
@@ -57,6 +58,7 @@ def test_get_single_post_body_fields(api_session, base_url):
 # ── POST /posts ───────────────────────────────────────────────────────────────
 
 class TestCreatePost:
+    @pytest.mark.smoke
     def test_status_code(self, api_session, base_url):
         payload = {"title": "Test Post", "body": "Hello world", "userId": 1}
         response = api_session.post(f"{base_url}/posts", json=payload)
@@ -87,6 +89,7 @@ class TestCreatePost:
 # ── PUT /posts/{id} ───────────────────────────────────────────────────────────
 
 class TestUpdatePost:
+    @pytest.mark.smoke
     def test_status_code(self, api_session, base_url):
         payload = {"id": 1, "title": "Updated Title", "body": "Updated body", "userId": 1}
         response = api_session.put(f"{base_url}/posts/1", json=payload)
@@ -103,6 +106,7 @@ class TestUpdatePost:
 # ── DELETE /posts/{id} ────────────────────────────────────────────────────────
 
 class TestDeletePost:
+    @pytest.mark.smoke
     def test_status_code(self, api_session, base_url):
         response = api_session.delete(f"{base_url}/posts/1")
         # JSONPlaceholder returns 200 OK for DELETE (not 204) — real APIs vary
@@ -111,3 +115,52 @@ class TestDeletePost:
     def test_response_body_is_empty_object(self, api_session, base_url):
         response = api_session.delete(f"{base_url}/posts/1")
         assert response.json() == {}
+
+
+# ── PATCH /posts/{id} ─────────────────────────────────────────────────────────
+
+class TestPatchPost:
+    @pytest.mark.smoke
+    def test_status_code(self, api_session, base_url):
+        response = api_session.patch(f"{base_url}/posts/1", json={"title": "Patched Title"})
+        assert response.status_code == 200
+
+    def test_response_reflects_patch(self, api_session, base_url):
+        response = api_session.patch(f"{base_url}/posts/1", json={"title": "Patched Title"})
+        assert response.json()["title"] == "Patched Title"
+
+    def test_partial_payload_accepted(self, api_session, base_url):
+        # PATCH only needs the fields you want to change, unlike PUT
+        response = api_session.patch(f"{base_url}/posts/1", json={"title": "Only Title Changed"})
+        data = response.json()
+        assert data["title"] == "Only Title Changed"
+        assert "body" in data
+
+    def test_content_type_header(self, api_session, base_url):
+        response = api_session.patch(f"{base_url}/posts/1", json={"title": "T"})
+        assert "application/json" in response.headers["Content-Type"]
+
+
+# ── GET /posts?userId={id} — query parameter filtering ───────────────────────
+
+class TestFilterPosts:
+    @pytest.mark.smoke
+    def test_filter_by_user_id_status(self, api_session, base_url):
+        response = api_session.get(f"{base_url}/posts", params={"userId": 1})
+        assert response.status_code == 200
+
+    def test_filter_returns_only_matching_posts(self, api_session, base_url):
+        posts = api_session.get(f"{base_url}/posts", params={"userId": 1}).json()
+        assert len(posts) > 0
+        for post in posts:
+            assert post["userId"] == 1
+
+    def test_filter_returns_subset_of_all(self, api_session, base_url):
+        all_posts = api_session.get(f"{base_url}/posts").json()
+        filtered = api_session.get(f"{base_url}/posts", params={"userId": 1}).json()
+        assert len(filtered) < len(all_posts)
+
+    @pytest.mark.parametrize("user_id", [1, 2, 3])
+    def test_filter_different_users(self, api_session, base_url, user_id):
+        posts = api_session.get(f"{base_url}/posts", params={"userId": user_id}).json()
+        assert all(p["userId"] == user_id for p in posts)
